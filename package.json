@@ -1,0 +1,17 @@
+{
+  "name": "shopee-voucher-price",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Extension Microsoft Edge / Google Chrome (Manifest V3) tự động tính và hiển thị giá sau khi áp mã giảm giá trên Shopee Việt Nam.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HatDuaa/shopee-voucher-price.git"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}
