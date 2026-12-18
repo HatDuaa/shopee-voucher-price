@@ -70,10 +70,11 @@ Ví dụ kiểm chứng:
 
 - Người dùng có thể nhập **Ngân sách mục tiêu (VNĐ)** (`targetBudget`, mặc định `0` = tắt kiểm tra ngân sách).
 - Khi `targetBudget > 0`:
-  - So sánh mức giá sau giảm:
-    - Với giá đơn: đạt ngân sách khi `applied` (hoặc kể cả không áp mã nếu giá bán hiện tại đã `<= targetBudget`) — cụ thể: `finalPrice <= targetBudget`.
-    - Với khoảng giá: đạt ngân sách khi `minFinalPrice <= targetBudget` (trường hợp `maxFinalPrice <= targetBudget` hiển thị mức đạt rõ ràng hơn qua tooltip).
+  - Chỉ đánh dấu đạt ngân sách khi mã đang áp dụng được (`appliedState !== 'none'`) và so sánh giá sau giảm:
+    - Với giá đơn: đạt ngân sách khi `finalPrice <= targetBudget`.
+    - Với khoảng giá: đạt ngân sách khi `minFinalPrice <= targetBudget` (trường hợp `maxFinalPrice <= targetBudget` hiển thị mức đạt rõ ràng hơn qua tooltip và chip trên PDP).
   - Nếu đạt: gắn trạng thái **highlight xanh** (badge xanh nổi bật và viền/nền xanh dịu trên thẻ sản phẩm hoặc khung badge PDP).
+  - Nếu chưa đạt đơn tối thiểu (`appliedState === 'none'`): giữ badge trung tính, không highlight xanh.
 - Nếu `targetBudget === 0`: không áp dụng highlight ngân sách, vẫn hiển thị badge giá sau mã bình thường.
 
 ## 6. Giao diện Popup (Tiếng Việt)

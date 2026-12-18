@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shopee Voucher Price</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="header">
+        <div class="brand">
+          <img src="../../assets/icons/icon-48.png" alt="" class="brand__icon" />
+          <div>
+            <h1 class="brand__title">Shopee Voucher Price</h1>
+            <p class="brand__subtitle">Tính nhanh giá sau mã trên shopee.vn</p>
+          </div>
+        </div>
+        <label class="switch" title="Bật hoặc tắt hiển thị badge giá sau mã">
+          <input id="enabledInput" type="checkbox" checked />
+          <span class="switch__track"></span>
+        </label>
+      </header>
+
+      <section id="settingsPanel" class="panel">
+        <div class="field-row">
+          <label for="discountPercentInput" class="field__label">Phần trăm giảm (%)</label>
+          <div class="input-wrap">
+            <input
+              id="discountPercentInput"
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              inputmode="decimal"
+            />
+            <span class="input-unit">%</span>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <div class="field-row">
+            <label for="maxDiscountInput" class="field__label">
+              Giảm tối đa (VNĐ)
+              <span class="field__hint">0 = không giới hạn</span>
+            </label>
+            <div class="input-wrap">
+              <input
+                id="maxDiscountInput"
+                type="number"
+                min="0"
+                step="1000"
+                inputmode="numeric"
+              />
+              <span class="input-unit">₫</span>
+            </div>
+          </div>
+          <div id="maxDiscountPresets" class="preset-row" aria-label="Preset mức giảm tối đa"></div>
+        </div>
+
+        <div class="field-row">
+          <label for="minOrderInput" class="field__label">
+            Đơn tối thiểu (VNĐ)
+            <span class="field__hint">0 = mọi đơn hàng</span>
+          </label>
+          <div class="input-wrap">
+            <input
+              id="minOrderInput"
+              type="number"
+              min="0"
+              step="1000"
+              inputmode="numeric"
+            />
+            <span class="input-unit">₫</span>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <label for="targetBudgetInput" class="field__label">
+            Ngân sách mục tiêu (VNĐ)
+            <span class="field__hint">0 = tắt highlight xanh</span>
+          </label>
+          <div class="input-wrap">
+            <input
+              id="targetBudgetInput"
+              type="number"
+              min="0"
+              step="10000"
+              inputmode="numeric"
+            />
+            <span class="input-unit">₫</span>
+          </div>
+        </div>
+
+        <div class="preview">
+          <div class="preview__title">Xem nhanh công thức</div>
+          <div id="previewRule" class="preview__rule"></div>
+          <div id="previewSamples" class="preview__samples"></div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span id="statusText" class="status">Sẵn sàng</span>
+        <button id="resetBtn" type="button" class="btn-reset">Đặt lại mặc định</button>
+      </footer>
+    </main>
+
+    <script src="../shared/config.js"></script>
+    <script src="../shared/voucher-math.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

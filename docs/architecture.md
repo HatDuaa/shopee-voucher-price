@@ -78,10 +78,11 @@ Hằng số preset cho `maxDiscount`:
 
 Vì Shopee thường xuyên đổi class hash (CSS modules / obfuscated class), chiến lược nhận diện giá áp dụng **3 lớp bảo vệ**:
 
-1. **Lớp 1 — Selector ngữ cảnh ưu tiên (đối chiếu DOM thực tế)**:
-   - Trang chi tiết sản phẩm (PDP): ưu tiên khung giá chính (sẽ được tinh chỉnh bằng `chrome-devtools` MCP khi kiểm tra thực tế trên `shopee.vn`).
-   - Thẻ sản phẩm tìm kiếm / danh sách: ưu tiên container giá bán trong card sản phẩm (`a[href*="-i."]` / item card).
-   - Các selector cấu trúc dự phòng khi Shopee đổi class hash (ví dụ `data-testid` / `aria-label` nếu có, hoặc mẫu DOM chứa ký hiệu `₫`).
+1. **Lớp 1 — Selector ngữ cảnh ưu tiên (đã đối chiếu DOM thực tế trên `shopee.vn`)**:
+   - Trang chi tiết sản phẩm (PDP): khung giá chính `<section aria-live="polite">`; chọn node con hiển thị không gạch ngang có `fontSize` lớn nhất (parse khớp chặt giá đơn hoặc khoảng giá).
+   - Thẻ sản phẩm tìm kiếm / danh mục / đề xuất: `a[href*="-i."] [data-testid="a11y-label"][aria-label="promotion price"]` (lấy `parentElement` làm khung giá bán hiện tại).
+   - Highlight ngân sách trên card: kiểm tra `getComputedStyle(link).display === 'contents'`; nếu đúng thì gắn `.svp-budget-hit` lên `link.firstElementChild` (khung nền trắng hiển thị của card) thay vì thẻ `<a>` để viền `outline` hiển thị đúng.
+   - Dự phòng khi Shopee bỏ `aria-label="promotion price"`: quét `.text-shopee-primary` bên trong `a[href*="-i."]` không gạch ngang và khớp `parsePriceText`.
 2. **Lớp 2 — Ghép text từ node bị tách & kiểm tra kiểu giá**:
    - Đọc text đã chuẩn hóa từ container giá (hỗ trợ cả `<span>₫</span><span>1.649.000</span>` và khoảng giá có `-`).
    - Bỏ qua các element nằm trong `<del>`, `<s>`, `<strike>`, có `computedStyle.textDecorationLine` chứa `line-through`.

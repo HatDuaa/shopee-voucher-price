@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Shopee Voucher Price",
+  "version": "1.0.0",
+  "description": "Tự động tính và hiển thị giá sau khi áp mã giảm giá ngay trên Shopee Việt Nam.",
+  "permissions": [
+    "storage"
+  ],
+  "icons": {
+    "16": "assets/icons/icon-16.png",
+    "48": "assets/icons/icon-48.png",
+    "128": "assets/icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Shopee Voucher Price",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "assets/icons/icon-16.png",
+      "48": "assets/icons/icon-48.png",
+      "128": "assets/icons/icon-128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://shopee.vn/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "src/shared/config.js",
+        "src/shared/voucher-math.js",
+        "src/content/content.js"
+      ],
+      "css": [
+        "src/content/content.css"
+      ]
+    }
+  ]
+}

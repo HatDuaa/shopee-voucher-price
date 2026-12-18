@@ -1,0 +1,96 @@
+/* Shopee Voucher Price - isolated styles with svp- prefix */
+
+.svp-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.25;
+}
+
+.svp-badge-row--card {
+  margin-top: 3px;
+}
+
+.svp-badge-row--pdp {
+  margin-top: 8px;
+}
+
+.svp-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 4px;
+  border: 1px solid #bfdbfe;
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.svp-badge--card {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.svp-badge--pdp {
+  padding: 6px 10px;
+  font-size: 13px;
+  border-radius: 6px;
+  gap: 6px;
+}
+
+.svp-badge--muted {
+  border-color: #e5e7eb;
+  background-color: #f3f4f6;
+  color: #6b7280;
+  font-weight: 500;
+}
+
+.svp-badge--budget-hit {
+  border-color: #22c55e;
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.svp-badge__label {
+  font-weight: 500;
+  opacity: 0.92;
+  white-space: nowrap;
+}
+
+.svp-badge__value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.svp-badge__meta {
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.88;
+}
+
+.svp-badge__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: #16a34a;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.svp-budget-hit {
+  outline: 2px solid #16a34a !important;
+  outline-offset: -2px !important;
+  background-color: #f0fdf4 !important;
+}
