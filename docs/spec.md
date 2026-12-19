@@ -4,26 +4,25 @@
 
 **Shopee Voucher Price** tự động đọc giá bán hiện tại trên Shopee Việt Nam (`https://shopee.vn/*`), tính giá sau khi áp mã giảm giá theo cấu hình người dùng và hiển thị ngay cạnh giá gốc để dễ so sánh nhanh khi tìm kiếm hoặc chọn phân loại sản phẩm.
 
-## 2. Công thức tính giá sau mã
+## 2. Công thức tính giá sau mã & nhiều mã
 
-Đầu vào cho mỗi mức giá `price` (số nguyên dương, đơn vị VNĐ):
+Hỗ trợ 2 loại mã:
 
-- `discountPercent` (`pct`): phần trăm giảm giá (`0` đến `100`, cho phép số thập phân, mặc định `20`).
-- `maxDiscount` (`maxCap`): mức giảm tối đa tính theo VNĐ (số nguyên `>= 0`, mặc định `0`). **`maxCap = 0` có nghĩa là không giới hạn mức giảm.**
-- `minOrder` (`minOrder`): giá trị đơn tối thiểu để mã có hiệu lực (số nguyên `>= 0`, mặc định `0`).
+1. **Giảm theo phần trăm (`type: 'percent'`)**:
+   - `discountPercent` (`pct`): `0`–`100` (cho phép số thập phân).
+   - `maxDiscount` (`maxCap`): số nguyên `>= 0` (**`0` = không giới hạn mức giảm**).
+   - `minOrder`: giá trị đơn tối thiểu (`>= 0`).
+   - Khi `price >= minOrder` và `pct > 0`: `raw = (price * pct) / 100`, `discount = Math.round(maxCap > 0 ? Math.min(raw, maxCap) : raw)`, `finalPrice = Math.max(0, price - discount)`.
+2. **Giảm thẳng VNĐ (`type: 'fixed'`)**:
+   - `discountAmount`: số tiền giảm cố định (`>= 0`).
+   - `minOrder`: giá trị đơn tối thiểu (`>= 0`).
+   - Khi `price >= minOrder` và `discountAmount > 0`: `discount = Math.min(price, discountAmount)`, `finalPrice = Math.max(0, price - discount)`.
 
-Quy tắc tính:
-
-1. Nếu `price < minOrder` hoặc `pct <= 0`:
-   - Mã **không áp dụng** (`applied = false`).
-   - `discountAmount = 0`, `finalPrice = price`.
-2. Nếu `price >= minOrder` và `pct > 0`:
-   - `rawDiscount = (price * pct) / 100`.
-   - Nếu `maxCap > 0`: `discountAmount = Math.min(rawDiscount, maxCap)`.
-   - Nếu `maxCap === 0`: `discountAmount = rawDiscount`.
-   - Làm tròn số tiền giảm / giá sau giảm về đồng VNĐ (`Math.round`), đảm bảo `0 <= finalPrice <= price`.
-   - Gợi ý tính chuẩn: `discountAmount = Math.round(rawDiscountOrCapped)` và `finalPrice = Math.max(0, price - discountAmount)` để nhất quán giữa số hiển thị giảm và giá cuối.
-   - Đánh dấu `capped = maxCap > 0 && rawDiscount > maxCap`.
+Quy tắc xếp hạng nhiều mã (`evaluateVouchersForPrice`):
+1. Mã đủ điều kiện hoàn toàn (`applied`) > áp dụng một phần khoảng giá (`partial`) > chưa đủ điều kiện (`none`).
+2. Giá sau giảm thấp nhất (`minFinalPrice`, sau đó `maxFinalPrice`).
+3. Ưu tiên mã đủ thông tin chi tiết (`approximate = false`) trước mã ước lượng từ chip rút gọn.
+4. Ưu tiên mã tự lưu (`source: 'user'`) trước mã đọc từ Shop (`source: 'shop'`).
 
 Ví dụ kiểm chứng:
 
@@ -56,14 +55,15 @@ Ví dụ kiểm chứng:
 ### 4.1. Trang tìm kiếm, danh mục, shop và trang chủ (product cards)
 
 - Nhận diện các thẻ sản phẩm có chứa giá bán hiện tại.
-- Gắn badge gọn ngay bên cạnh/dưới hàng giá hiện tại của thẻ sản phẩm (ví dụ `Sau mã: 1.319.200₫` hoặc `≈ 1.319.200₫` kèm tooltip chi tiết công thức và số tiền giảm).
+- Chạy so sánh tất cả mã người dùng đang bật và gắn badge gọn ngay bên cạnh/dưới hàng giá hiện tại kèm **tên mã thắng** (ví dụ `Live -20%: 1.319.200₫`) và tooltip chi tiết.
 - Hỗ trợ cuộn vô hạn (infinite scroll) và phân trang client-side của SPA.
 
 ### 4.2. Trang chi tiết sản phẩm (PDP)
 
-- Gắn badge rõ ràng ngay khu vực giá chính của sản phẩm (kích thước chữ lớn hơn một chút so với card tìm kiếm để dễ đọc).
-- Khi người dùng click đổi **Phân loại hàng** (màu sắc, dung lượng, kích thước...), giá chính thay đổi → badge tự tính lại và cập nhật ngay mà không nhân bản badge.
-- Hiển thị thêm thông tin ngắn gọn như số tiền được giảm và trạng thái chạm trần giảm tối đa / chưa đạt đơn tối thiểu.
+- Gắn badge rõ ràng ngay khu vực giá chính của sản phẩm hiển thị **tên mã tốt nhất**, nhãn nguồn (`Mã Shop` nếu lấy từ DOM), giá sau mã, mức giảm và nút **`So sánh N mã ▾`**.
+- Khi bấm mở bảng so sánh: liệt kê đầy đủ các mã tự lưu đang bật và mã Shop đọc được từ DOM (xếp theo giá sau giảm thấp nhất).
+- Tự đọc khối công khai **Mã giảm giá của Shop / Voucher của Shop** và popover có nút `Lưu / Đã lưu` (nếu tùy chọn bật), cache theo pathname hiện tại và loại trừ thông báo giao trễ, hoàn xu, freeship.
+- Khi người dùng click đổi **Phân loại hàng** (màu sắc, dung lượng, kích thước...), badge và bảng so sánh tự tính lại mà không nhân bản badge và giữ nguyên trạng thái đóng/mở bảng.
 - Với các khối sản phẩm đề xuất / tương tự bên dưới PDP, chỉ gắn badge nếu xác định đúng container thẻ sản phẩm có giá bán hiện tại; tuyệt đối không gắn nhầm vào nhãn voucher, phí vận chuyển hay giá gạch ngang.
 
 ## 5. Highlight theo ngân sách mục tiêu
@@ -79,21 +79,21 @@ Ví dụ kiểm chứng:
 
 ## 6. Giao diện Popup (Tiếng Việt)
 
-Popup mở từ icon extension trên thanh công cụ trình duyệt, gồm các trường:
+Popup mở từ icon extension trên thanh công cụ trình duyệt (`380px`), gồm:
 
 1. **Bật/tắt extension** (`toggle`, mặc định bật).
-2. **% giảm** (`number`, mặc định `20`, giới hạn `0–100`, step phù hợp như `0.5` hoặc `1`).
-3. **Giảm tối đa (VNĐ)** (`number`, mặc định `0` = không giới hạn), kèm hàng **preset nhanh**:
-   - `Không GH` (`0`)
-   - `100k` (`100000`)
-   - `300k` (`300000`)
-   - `500k` (`500000`)
-   - `1tr` (`1000000`)
-4. **Đơn tối thiểu (VNĐ)** (`number`, mặc định `0`).
-5. **Ngân sách mục tiêu (VNĐ)** (`number`, mặc định `0` = tắt highlight).
-6. **Bản xem trước (Preview) công thức** nhỏ gọn ngay trong popup (ví dụ thử với giá `1.000.000₫` hoặc hiển thị tóm tắt quy tắc đang áp dụng).
-7. **Tự động lưu & áp dụng live** vào `chrome.storage.sync` (kèm debounce nhẹ khi gõ phím) để mọi tab `shopee.vn` đang mở cập nhật ngay lập tức mà không cần bấm F5.
-8. Nút **Đặt lại mặc định** để khôi phục nhanh cấu hình ban đầu.
+2. **Ngân sách mục tiêu (VNĐ)** (`number`, mặc định `0` = tắt highlight xanh).
+3. **Tùy chọn đọc "Mã giảm giá của Shop" trên trang sản phẩm** (checkbox, mặc định bật).
+4. **Danh sách nhiều mã giảm giá** (tối đa 20 mã, lưu đồng bộ qua `chrome.storage.sync`):
+   - Mặc định có sẵn `Mã -20%` (đang bật) và 3 mẫu gợi ý (`Live -20% (100k)`, `Video -20% (50k)`, `Xtra -15% (300k)` ở trạng thái tắt).
+   - Mỗi dòng có checkbox bật/tắt nhanh, tên mã, tóm tắt điều kiện, nút `Sửa` và nút xóa `×`.
+   - Form thêm/sửa inline hỗ trợ 2 loại giảm:
+     - **Theo %**: `% giảm`, `Giảm tối đa (VNĐ)` kèm preset nhanh (`Không GH`, `100k`, `300k`, `500k`, `1tr`).
+     - **Giảm thẳng VNĐ**: `Số tiền giảm (VNĐ)` kèm preset nhanh (`15k`, `30k`, `50k`, `100k`).
+     - Kèm `Đơn tối thiểu (VNĐ)`.
+5. **Xem nhanh mã tốt nhất** với 2 mức giá mẫu (`500.000₫` và `2.000.000₫`).
+6. **Tự động lưu & áp dụng live** vào `chrome.storage.sync` để mọi tab `shopee.vn` đang mở cập nhật ngay lập tức mà không cần bấm F5.
+7. Nút **Đặt lại mặc định** để khôi phục cấu hình ban đầu.
 
 ## 7. Các edge cases bắt buộc xử lý
 

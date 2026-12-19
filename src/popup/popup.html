@@ -13,7 +13,7 @@
           <img src="../../assets/icons/icon-48.png" alt="" class="brand__icon" />
           <div>
             <h1 class="brand__title">Shopee Voucher Price</h1>
-            <p class="brand__subtitle">Tính nhanh giá sau mã trên shopee.vn</p>
+            <p class="brand__subtitle">So sánh & tính giá sau mã trên shopee.vn</p>
           </div>
         </div>
         <label class="switch" title="Bật hoặc tắt hiển thị badge giá sau mã">
@@ -22,78 +22,149 @@
         </label>
       </header>
 
-      <section id="settingsPanel" class="panel">
-        <div class="field-row">
-          <label for="discountPercentInput" class="field__label">Phần trăm giảm (%)</label>
-          <div class="input-wrap">
-            <input
-              id="discountPercentInput"
-              type="number"
-              min="0"
-              max="100"
-              step="0.5"
-              inputmode="decimal"
-            />
-            <span class="input-unit">%</span>
-          </div>
-        </div>
-
-        <div class="field-group">
+      <section id="settingsPanel" class="stack">
+        <div class="card">
           <div class="field-row">
-            <label for="maxDiscountInput" class="field__label">
-              Giảm tối đa (VNĐ)
-              <span class="field__hint">0 = không giới hạn</span>
+            <label for="targetBudgetInput" class="field__label">
+              Ngân sách mục tiêu (VNĐ)
+              <span class="field__hint">0 = tắt highlight xanh</span>
             </label>
             <div class="input-wrap">
               <input
-                id="maxDiscountInput"
+                id="targetBudgetInput"
                 type="number"
                 min="0"
-                step="1000"
+                step="10000"
                 inputmode="numeric"
               />
               <span class="input-unit">₫</span>
             </div>
           </div>
-          <div id="maxDiscountPresets" class="preset-row" aria-label="Preset mức giảm tối đa"></div>
+
+          <label class="check-row" for="includeShopVouchersInput">
+            <input id="includeShopVouchersInput" type="checkbox" checked />
+            <span>Đọc "Mã giảm giá của Shop" trên trang sản phẩm</span>
+          </label>
         </div>
 
-        <div class="field-row">
-          <label for="minOrderInput" class="field__label">
-            Đơn tối thiểu (VNĐ)
-            <span class="field__hint">0 = mọi đơn hàng</span>
-          </label>
-          <div class="input-wrap">
-            <input
-              id="minOrderInput"
-              type="number"
-              min="0"
-              step="1000"
-              inputmode="numeric"
-            />
-            <span class="input-unit">₫</span>
+        <div class="card">
+          <div class="section-head">
+            <h2 id="voucherCountTitle" class="section-title">Danh sách mã (0 đang bật)</h2>
+            <button id="addVoucherBtn" type="button" class="btn-add">+ Thêm mã</button>
           </div>
-        </div>
 
-        <div class="field-row">
-          <label for="targetBudgetInput" class="field__label">
-            Ngân sách mục tiêu (VNĐ)
-            <span class="field__hint">0 = tắt highlight xanh</span>
-          </label>
-          <div class="input-wrap">
-            <input
-              id="targetBudgetInput"
-              type="number"
-              min="0"
-              step="10000"
-              inputmode="numeric"
-            />
-            <span class="input-unit">₫</span>
-          </div>
+          <div id="voucherList" class="voucher-list"></div>
+
+          <form id="voucherEditor" class="editor" hidden>
+            <div class="editor__head">
+              <span id="editorTitle" class="editor__title">Thêm mã mới</span>
+            </div>
+
+            <div class="editor-field">
+              <label for="editorNameInput" class="editor__label">Tên mã</label>
+              <input
+                id="editorNameInput"
+                type="text"
+                maxlength="40"
+                placeholder="Vd: Video -20% (50k)"
+                class="text-input"
+              />
+            </div>
+
+            <div class="field-row">
+              <span class="editor__label">Loại giảm</span>
+              <div class="type-toggle" role="group" aria-label="Loại giảm giá">
+                <button type="button" id="typePercentBtn" class="type-btn type-btn--active" data-type="percent">
+                  Theo %
+                </button>
+                <button type="button" id="typeFixedBtn" class="type-btn" data-type="fixed">
+                  Giảm thẳng VNĐ
+                </button>
+              </div>
+            </div>
+
+            <div id="percentFields" class="editor-group">
+              <div class="field-row">
+                <label for="editorPercentInput" class="editor__label">Phần trăm giảm (%)</label>
+                <div class="input-wrap input-wrap--sm">
+                  <input
+                    id="editorPercentInput"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    inputmode="decimal"
+                  />
+                  <span class="input-unit">%</span>
+                </div>
+              </div>
+
+              <div class="editor-group">
+                <div class="field-row">
+                  <label for="editorMaxDiscountInput" class="editor__label">
+                    Giảm tối đa (VNĐ)
+                    <span class="field__hint">0 = không giới hạn</span>
+                  </label>
+                  <div class="input-wrap input-wrap--sm">
+                    <input
+                      id="editorMaxDiscountInput"
+                      type="number"
+                      min="0"
+                      step="1000"
+                      inputmode="numeric"
+                    />
+                    <span class="input-unit">₫</span>
+                  </div>
+                </div>
+                <div id="maxDiscountPresets" class="preset-row" aria-label="Preset mức giảm tối đa"></div>
+              </div>
+            </div>
+
+            <div id="fixedFields" class="editor-group" hidden>
+              <div class="field-row">
+                <label for="editorFixedAmountInput" class="editor__label">Số tiền giảm (VNĐ)</label>
+                <div class="input-wrap input-wrap--sm">
+                  <input
+                    id="editorFixedAmountInput"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    inputmode="numeric"
+                  />
+                  <span class="input-unit">₫</span>
+                </div>
+              </div>
+              <div id="fixedDiscountPresets" class="preset-row" aria-label="Preset giảm thẳng"></div>
+            </div>
+
+            <div class="field-row">
+              <label for="editorMinOrderInput" class="editor__label">
+                Đơn tối thiểu (VNĐ)
+                <span class="field__hint">0 = mọi đơn hàng</span>
+              </label>
+              <div class="input-wrap input-wrap--sm">
+                <input
+                  id="editorMinOrderInput"
+                  type="number"
+                  min="0"
+                  step="1000"
+                  inputmode="numeric"
+                />
+                <span class="input-unit">₫</span>
+              </div>
+            </div>
+
+            <div id="editorError" class="editor__error" hidden></div>
+
+            <div class="editor__actions">
+              <button id="cancelEditBtn" type="button" class="btn-secondary">Hủy</button>
+              <button id="saveVoucherBtn" type="submit" class="btn-primary">Lưu mã</button>
+            </div>
+          </form>
         </div>
 
         <div class="preview">
-          <div class="preview__title">Xem nhanh công thức</div>
+          <div class="preview__title">Xem nhanh mã tốt nhất</div>
           <div id="previewRule" class="preview__rule"></div>
           <div id="previewSamples" class="preview__samples"></div>
         </div>

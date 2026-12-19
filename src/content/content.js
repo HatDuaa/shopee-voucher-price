@@ -18,17 +18,23 @@
     cardPromoLabel: 'a[href*="-i."] [data-testid="a11y-label"][aria-label="promotion price"]',
     cardPrimaryPrice: '.text-shopee-primary',
     pdpPriceSection: 'section[aria-live="polite"]',
-    strikethroughTags: 'del, s, strike'
+    strikethroughTags: 'del, s, strike',
+    shopVoucherHeadingRe: /^(?:mã\s*giảm\s*giá\s*của\s*shop|voucher\s*của\s*shop)$/i,
+    saveButtonRe: /^(?:lưu|đã\s*lưu)$/i
   });
 
   const PDP_URL_RE = /(?:-i\.\d+\.\d+|\/product\/\d+\/\d+)/;
   const SCAN_DEBOUNCE_MS = 120;
+  const MAX_SHOP_VOUCHERS = 12;
   const HIGHLIGHT_CLASS = 'svp-budget-hit';
   const HIGHLIGHT_ATTR = 'data-svp-budget-hit';
 
   let currentConfig = ConfigApi.normalizeConfig(ConfigApi.DEFAULT_CONFIG);
   let scanTimer = null;
   let lastHref = location.href;
+  let lastPathname = location.pathname;
+  let pdpListExpanded = false;
+  let shopVoucherCache = { pathname: location.pathname, items: [] };
   let observer = null;
   let isMutatingOwnDom = false;
 
@@ -96,11 +102,201 @@
     });
   }
 
-  function buildBadgeContent(badgeEl, evaluation, kind) {
+  function getActiveUserVouchers() {
+    const list = Array.isArray(currentConfig.vouchers) ? currentConfig.vouchers : [];
+    return list.filter((v) => v && v.enabled);
+  }
+
+  function extractVouchersFromContainer(container) {
+    if (!container) {
+      return [];
+    }
+
+    const found = [];
+    const nodes = Array.from(container.querySelectorAll('div, span, button, li'));
+
+    for (const node of nodes) {
+      if (isOwnElement(node) || !isElementVisible(node)) {
+        continue;
+      }
+      const text = MathApi.normalizeText(node.textContent);
+      if (!text || text.length > 220 || !/giảm/i.test(text)) {
+        continue;
+      }
+
+      const parsed = MathApi.parseShopVoucherText(text);
+      if (!parsed) {
+        continue;
+      }
+
+      // Skip outer wrappers that wrap multiple distinct vouchers
+      const hasMultipleVoucherChildren = Array.from(node.children).filter((child) => {
+        const childText = MathApi.normalizeText(child.textContent);
+        return Boolean(childText && MathApi.parseShopVoucherText(childText));
+      }).length >= 2;
+      if (hasMultipleVoucherChildren) {
+        continue;
+      }
+
+      // Prefer a tighter child when the parent adds no extra cap/minOrder detail
+      const hasTighterSameOrBetterChild = Array.from(node.children).some((child) => {
+        const childParsed = MathApi.parseShopVoucherText(child.textContent);
+        if (!childParsed) {
+          return false;
+        }
+        return !childParsed.approximate || parsed.approximate;
+      });
+      if (hasTighterSameOrBetterChild) {
+        continue;
+      }
+
+      found.push(parsed);
+    }
+
+    return found;
+  }
+
+  function extractShopVouchersFromDom() {
+    if (!PDP_URL_RE.test(location.pathname) || !currentConfig.includeShopVouchers) {
+      return [];
+    }
+
+    if (shopVoucherCache.pathname !== location.pathname) {
+      shopVoucherCache = { pathname: location.pathname, items: [] };
+    }
+
+    const discovered = [];
+
+    // Strategy A: Inline "Mã giảm giá của Shop / Voucher của Shop" section on PDP
+    const headingCandidates = document.querySelectorAll('h2, h3, div, span');
+    for (const el of headingCandidates) {
+      if (isOwnElement(el) || el.children.length > 1) {
+        continue;
+      }
+      const headingText = MathApi.normalizeText(el.textContent);
+      if (!SELECTORS.shopVoucherHeadingRe.test(headingText)) {
+        continue;
+      }
+
+      let container = el.closest('section');
+      if (
+        !container ||
+        container.textContent.length > 2500 ||
+        container.querySelectorAll('h2').length > 1
+      ) {
+        container = el.parentElement;
+      }
+      if (container) {
+        discovered.push(...extractVouchersFromContainer(container));
+      }
+    }
+
+    // Strategy B: Open voucher popover / drawer with "Lưu" / "Đã lưu" buttons
+    const buttons = document.querySelectorAll('button');
+    for (const btn of buttons) {
+      if (isOwnElement(btn) || !isElementVisible(btn)) {
+        continue;
+      }
+      const btnText = MathApi.normalizeText(btn.textContent);
+      if (!SELECTORS.saveButtonRe.test(btnText)) {
+        continue;
+      }
+
+      let card = btn.parentElement;
+      for (let depth = 0; depth < 3 && card; depth += 1) {
+        const cardText = MathApi.normalizeText(card.textContent);
+        if (cardText.length > 220) {
+          break;
+        }
+        if (/giảm/i.test(cardText) && /(?:đơn\s*(?:tối\s*thiểu|từ)|tối\s*đa)/i.test(cardText)) {
+          const parsed = MathApi.parseShopVoucherText(cardText);
+          if (parsed) {
+            discovered.push(parsed);
+            break;
+          }
+        }
+        card = card.parentElement;
+      }
+    }
+
+    if (discovered.length > 0) {
+      shopVoucherCache = {
+        pathname: location.pathname,
+        items: MathApi.deduplicateShopVouchers([...shopVoucherCache.items, ...discovered]).slice(
+          0,
+          MAX_SHOP_VOUCHERS
+        )
+      };
+    }
+
+    return shopVoucherCache.items;
+  }
+
+  function createSourcePill(source) {
+    const pill = document.createElement('span');
+    pill.className = `svp-badge__source svp-badge__source--${source === 'shop' ? 'shop' : 'user'}`;
+    pill.textContent = source === 'shop' ? 'Mã Shop' : 'Tự lưu';
+    return pill;
+  }
+
+  function buildCardBadgeContent(badgeEl, result) {
     badgeEl.textContent = '';
 
+    const best = result.best;
+    if (!best) {
+      return;
+    }
+
+    const { voucher, evaluation } = best;
     const pill = document.createElement('span');
-    pill.className = `svp-badge svp-badge--${kind}`;
+    pill.className = 'svp-badge svp-badge--card';
+    if (evaluation.appliedState === 'none') {
+      pill.classList.add('svp-badge--muted');
+    } else if (evaluation.withinBudget) {
+      pill.classList.add('svp-badge--budget-hit');
+    }
+
+    let tooltip = evaluation.tooltip;
+    if (result.totalCount > 1) {
+      tooltip += ` • Đã so sánh ${result.totalCount} mã đang bật`;
+    }
+    pill.title = tooltip;
+
+    const labelEl = document.createElement('span');
+    labelEl.className = 'svp-badge__label';
+    labelEl.textContent = voucher.name ? `${voucher.name}:` : evaluation.compactLabel;
+    pill.appendChild(labelEl);
+
+    const valueEl = document.createElement('span');
+    valueEl.className = 'svp-badge__value';
+    valueEl.textContent = evaluation.compactValue;
+    pill.appendChild(valueEl);
+
+    badgeEl.appendChild(pill);
+  }
+
+  function getToggleLabel(expanded, totalCount) {
+    if (expanded) {
+      return 'Thu gọn ▴';
+    }
+    return totalCount > 1 ? `So sánh ${totalCount} mã ▾` : 'Chi tiết mã ▾';
+  }
+
+  function buildPdpBadgeContent(badgeEl, result) {
+    badgeEl.textContent = '';
+
+    const best = result.best;
+    if (!best) {
+      return;
+    }
+
+    const { voucher, evaluation } = best;
+
+    const header = document.createElement('div');
+    header.className = 'svp-pdp-header';
+
+    const pill = document.createElement('span');
+    pill.className = 'svp-badge svp-badge--pdp';
     if (evaluation.appliedState === 'none') {
       pill.classList.add('svp-badge--muted');
     } else if (evaluation.withinBudget) {
@@ -108,11 +304,13 @@
     }
     pill.title = evaluation.tooltip;
 
-    if (evaluation.compactLabel) {
-      const labelEl = document.createElement('span');
-      labelEl.className = 'svp-badge__label';
-      labelEl.textContent = evaluation.compactLabel;
-      pill.appendChild(labelEl);
+    const labelEl = document.createElement('span');
+    labelEl.className = 'svp-badge__label';
+    labelEl.textContent = voucher.name ? `${voucher.name}:` : evaluation.compactLabel;
+    pill.appendChild(labelEl);
+
+    if (voucher.source === 'shop') {
+      pill.appendChild(createSourcePill('shop'));
     }
 
     const valueEl = document.createElement('span');
@@ -120,23 +318,123 @@
     valueEl.textContent = evaluation.compactValue;
     pill.appendChild(valueEl);
 
-    if (kind === 'pdp') {
-      if (evaluation.detailNote && evaluation.appliedState !== 'none') {
-        const metaEl = document.createElement('span');
-        metaEl.className = 'svp-badge__meta';
-        metaEl.textContent = `(${evaluation.detailNote})`;
-        pill.appendChild(metaEl);
-      }
-
-      if (evaluation.withinBudget) {
-        const chipEl = document.createElement('span');
-        chipEl.className = 'svp-badge__chip';
-        chipEl.textContent = evaluation.allWithinBudget ? 'Đạt ngân sách' : 'Có mức đạt NS';
-        pill.appendChild(chipEl);
-      }
+    if (evaluation.detailNote && evaluation.appliedState !== 'none') {
+      const metaEl = document.createElement('span');
+      metaEl.className = 'svp-badge__meta';
+      metaEl.textContent = `(${evaluation.detailNote})`;
+      pill.appendChild(metaEl);
     }
 
-    badgeEl.appendChild(pill);
+    if (evaluation.withinBudget) {
+      const chipEl = document.createElement('span');
+      chipEl.className = 'svp-badge__chip';
+      chipEl.textContent = evaluation.allWithinBudget ? 'Đạt ngân sách' : 'Có mức đạt NS';
+      pill.appendChild(chipEl);
+    }
+
+    header.appendChild(pill);
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'svp-list-toggle';
+    toggleBtn.setAttribute('aria-expanded', pdpListExpanded ? 'true' : 'false');
+    toggleBtn.textContent = getToggleLabel(pdpListExpanded, result.totalCount);
+
+    const panel = document.createElement('div');
+    panel.className = 'svp-voucher-panel';
+    panel.hidden = !pdpListExpanded;
+
+    toggleBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      pdpListExpanded = !pdpListExpanded;
+      runWithObserverGuard(() => {
+        panel.hidden = !pdpListExpanded;
+        toggleBtn.setAttribute('aria-expanded', pdpListExpanded ? 'true' : 'false');
+        toggleBtn.textContent = getToggleLabel(pdpListExpanded, result.totalCount);
+      });
+    });
+
+    header.appendChild(toggleBtn);
+    badgeEl.appendChild(header);
+
+    const panelHead = document.createElement('div');
+    panelHead.className = 'svp-voucher-panel__head';
+
+    const headTitle = document.createElement('span');
+    headTitle.textContent = `So sánh mã (${result.eligibleCount}/${result.totalCount} đủ điều kiện)`;
+    panelHead.appendChild(headTitle);
+
+    const headHint = document.createElement('span');
+    headHint.textContent = 'Xếp theo giá tốt nhất';
+    panelHead.appendChild(headHint);
+
+    panel.appendChild(panelHead);
+
+    result.items.forEach((item, index) => {
+      const row = document.createElement('div');
+      row.className = 'svp-voucher-row';
+      const isEligible = item.evaluation.appliedState !== 'none';
+      const isBest = index === 0 && isEligible;
+
+      if (!isEligible) {
+        row.classList.add('svp-voucher-row--muted');
+      } else if (item.evaluation.withinBudget) {
+        row.classList.add('svp-voucher-row--budget');
+      } else if (isBest) {
+        row.classList.add('svp-voucher-row--best');
+      }
+
+      const infoCol = document.createElement('div');
+      infoCol.className = 'svp-voucher-row__info';
+
+      const titleRow = document.createElement('div');
+      titleRow.className = 'svp-voucher-row__title';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'svp-voucher-row__name';
+      nameEl.textContent = item.voucher.name;
+      titleRow.appendChild(nameEl);
+
+      titleRow.appendChild(createSourcePill(item.voucher.source));
+
+      if (isBest) {
+        const bestTag = document.createElement('span');
+        bestTag.className = 'svp-row-tag svp-row-tag--best';
+        bestTag.textContent = 'Tốt nhất';
+        titleRow.appendChild(bestTag);
+      }
+
+      const ruleEl = document.createElement('div');
+      ruleEl.className = 'svp-voucher-row__rule';
+      ruleEl.textContent = MathApi.formatRuleSummary(item.voucher);
+
+      infoCol.appendChild(titleRow);
+      infoCol.appendChild(ruleEl);
+
+      const priceCol = document.createElement('div');
+      priceCol.className = 'svp-voucher-row__price';
+
+      const finalEl = document.createElement('span');
+      finalEl.className = 'svp-voucher-row__final';
+      finalEl.textContent = item.evaluation.compactValue;
+      priceCol.appendChild(finalEl);
+
+      const savedEl = document.createElement('span');
+      savedEl.className = 'svp-voucher-row__saved';
+      if (!isEligible) {
+        savedEl.textContent = `Cần ≥ ${MathApi.formatVnd(item.voucher.minOrder)}`;
+      } else {
+        savedEl.textContent = item.evaluation.detailNote;
+      }
+      priceCol.appendChild(savedEl);
+
+      row.appendChild(infoCol);
+      row.appendChild(priceCol);
+      panel.appendChild(row);
+    });
+
+    badgeEl.appendChild(panel);
   }
 
   function getCardHighlightTarget(cardLink) {
@@ -212,6 +510,16 @@
   }
 
   function updateCardBadges() {
+    const activeVouchers = getActiveUserVouchers();
+    if (activeVouchers.length === 0) {
+      document.querySelectorAll('[data-svp-badge="true"][data-svp-kind="card"]').forEach((n) => n.remove());
+      document.querySelectorAll(`[${HIGHLIGHT_ATTR}="true"]`).forEach((n) => {
+        n.classList.remove(HIGHLIGHT_CLASS);
+        n.removeAttribute(HIGHLIGHT_ATTR);
+      });
+      return;
+    }
+
     const entries = collectCardPriceBoxes();
 
     entries.forEach(({ cardLink, priceBox }) => {
@@ -225,8 +533,12 @@
         return;
       }
 
-      const evaluation = MathApi.evaluatePriceTarget(parsed, currentConfig);
-      if (!evaluation) {
+      const result = MathApi.evaluateVouchersForPrice(parsed, activeVouchers, {
+        targetBudget: currentConfig.targetBudget
+      });
+      if (!result || !result.best) {
+        cardLink.querySelectorAll('[data-svp-badge="true"][data-svp-kind="card"]').forEach((n) => n.remove());
+        setHighlight(highlightTarget, false);
         return;
       }
 
@@ -251,12 +563,12 @@
         insertAfterEl.insertAdjacentElement('afterend', badgeEl);
       }
 
-      if (needsCreate || badgeEl.getAttribute('data-svp-key') !== evaluation.signatureKey) {
-        buildBadgeContent(badgeEl, evaluation, 'card');
-        badgeEl.setAttribute('data-svp-key', evaluation.signatureKey);
+      if (needsCreate || badgeEl.getAttribute('data-svp-key') !== result.signatureKey) {
+        buildCardBadgeContent(badgeEl, result);
+        badgeEl.setAttribute('data-svp-key', result.signatureKey);
       }
 
-      setHighlight(highlightTarget, evaluation.withinBudget);
+      setHighlight(highlightTarget, result.best.evaluation.withinBudget);
     });
   }
 
@@ -295,6 +607,15 @@
       return;
     }
 
+    const activeUserVouchers = getActiveUserVouchers();
+    const shopVouchers = currentConfig.includeShopVouchers ? extractShopVouchersFromDom() : [];
+    const combinedVouchers = [...activeUserVouchers, ...shopVouchers];
+
+    if (combinedVouchers.length === 0) {
+      existingPdpBadges.forEach((n) => n.remove());
+      return;
+    }
+
     const section = document.querySelector(SELECTORS.pdpPriceSection);
     const priceEl = section ? findPdpPriceElement(section) : null;
 
@@ -309,8 +630,10 @@
       return;
     }
 
-    const evaluation = MathApi.evaluatePriceTarget(parsed, currentConfig);
-    if (!evaluation) {
+    const result = MathApi.evaluateVouchersForPrice(parsed, combinedVouchers, {
+      targetBudget: currentConfig.targetBudget
+    });
+    if (!result || !result.best) {
       existingPdpBadges.forEach((n) => n.remove());
       return;
     }
@@ -332,9 +655,9 @@
       section.insertAdjacentElement('afterend', badgeEl);
     }
 
-    if (needsCreate || badgeEl.getAttribute('data-svp-key') !== evaluation.signatureKey) {
-      buildBadgeContent(badgeEl, evaluation, 'pdp');
-      badgeEl.setAttribute('data-svp-key', evaluation.signatureKey);
+    if (needsCreate || badgeEl.getAttribute('data-svp-key') !== result.signatureKey) {
+      buildPdpBadgeContent(badgeEl, result);
+      badgeEl.setAttribute('data-svp-key', result.signatureKey);
     }
   }
 
@@ -357,7 +680,13 @@
     scanTimer = setTimeout(() => {
       scanTimer = null;
       if (location.href !== lastHref) {
+        const pathChanged = location.pathname !== lastPathname;
         lastHref = location.href;
+        if (pathChanged) {
+          lastPathname = location.pathname;
+          pdpListExpanded = false;
+          shopVoucherCache = { pathname: location.pathname, items: [] };
+        }
         cleanupAll();
       }
       scanPage();

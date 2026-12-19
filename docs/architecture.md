@@ -28,15 +28,27 @@ flowchart LR
 
 ## 2. Schema cấu hình (`chrome.storage.sync`)
 
-Lưu dưới key gốc `svpConfig` (hoặc các key phẳng thống nhất trong một object):
+Lưu dưới key gốc `svpConfig` (schema v2 hỗ trợ danh sách nhiều mã; tự động migrate cấu hình v1 nếu còn `discountPercent` / `maxDiscount` / `minOrder` phẳng):
 
 ```json
 {
   "enabled": true,
-  "discountPercent": 20,
-  "maxDiscount": 0,
-  "minOrder": 0,
-  "targetBudget": 0
+  "targetBudget": 0,
+  "includeShopVouchers": true,
+  "vouchers": [
+    {
+      "id": "default-20",
+      "name": "Mã -20%",
+      "enabled": true,
+      "type": "percent",
+      "discountPercent": 20,
+      "discountAmount": 0,
+      "maxDiscount": 0,
+      "minOrder": 0,
+      "source": "user",
+      "approximate": false
+    }
+  ]
 }
 ```
 
@@ -45,18 +57,25 @@ Ràng buộc chuẩn hóa qua `normalizeConfig(raw)`:
 | Trường | Kiểu | Mặc định | Ràng buộc |
 | --- | --- | --- | --- |
 | `enabled` | `boolean` | `true` | Ép kiểu boolean (`true` nếu `undefined`) |
-| `discountPercent` | `number` | `20` | `0 <= x <= 100` |
-| `maxDiscount` | `number` | `0` | Số nguyên `>= 0` (`0` = không giới hạn) |
-| `minOrder` | `number` | `0` | Số nguyên `>= 0` |
 | `targetBudget` | `number` | `0` | Số nguyên `>= 0` (`0` = tắt highlight) |
+| `includeShopVouchers` | `boolean` | `true` | Bật/tắt quét mã Shop công khai trên PDP |
+| `vouchers` | `Voucher[]` | 4 mục (`Mã -20%` bật) | Tối đa `20` mã, ID duy nhất |
 
-Hằng số preset cho `maxDiscount`:
+Mỗi `Voucher` được chuẩn hóa bởi `normalizeVoucher(raw)`:
+- `name`: chuỗi tối đa 40 ký tự (tự sinh tên mặc định nếu bỏ trống).
+- `type`: `'percent'` hoặc `'fixed'`.
+- `discountPercent`: `0..100` (chỉ dùng khi `type === 'percent'`).
+- `maxDiscount`: số nguyên `>= 0` (`0` = không giới hạn, chỉ dùng khi `type === 'percent'`).
+- `discountAmount`: số nguyên `>= 0` (chỉ dùng khi `type === 'fixed'`).
+- `minOrder`: số nguyên `>= 0`.
+- `source`: `'user'` hoặc `'shop'`.
+- `approximate`: `true` nếu mã Shop parse từ chip rút gọn không có `Đơn tối thiểu` / `Giảm tối đa`.
 
-- `0` → `Không GH`
-- `100000` → `100k`
-- `300000` → `300k`
-- `500000` → `500k`
-- `1000000` → `1tr`
+Hằng số preset:
+- `MAX_DISCOUNT_PRESETS`: `Không GH` (`0`), `100k`, `300k`, `500k`, `1tr`.
+- `FIXED_DISCOUNT_PRESETS`: `15k`, `30k`, `50k`, `100k`.
+
+Tương thích ngược v1 → v2: nếu object lưu trong storage không có mảng `vouchers` nhưng có bất kỳ key cũ (`discountPercent`, `maxDiscount`, `minOrder`), `normalizeConfig` tự gom thành 1 mã `%` đang bật (`id: 'legacy-migrated'`).
 
 ## 3. Giao tiếp cập nhật live giữa Popup và Content Script
 
@@ -83,6 +102,10 @@ Vì Shopee thường xuyên đổi class hash (CSS modules / obfuscated class), 
    - Thẻ sản phẩm tìm kiếm / danh mục / đề xuất: `a[href*="-i."] [data-testid="a11y-label"][aria-label="promotion price"]` (lấy `parentElement` làm khung giá bán hiện tại).
    - Highlight ngân sách trên card: kiểm tra `getComputedStyle(link).display === 'contents'`; nếu đúng thì gắn `.svp-budget-hit` lên `link.firstElementChild` (khung nền trắng hiển thị của card) thay vì thẻ `<a>` để viền `outline` hiển thị đúng.
    - Dự phòng khi Shopee bỏ `aria-label="promotion price"`: quét `.text-shopee-primary` bên trong `a[href*="-i."]` không gạch ngang và khớp `parsePriceText`.
+   - Quét **Mã giảm giá của Shop** trên PDP (`extractShopVouchersFromDom`):
+     - Chiến lược A: Tìm heading khớp `Mã giảm giá của Shop` / `Voucher của Shop`, duyệt chip rút gọn hoặc thẻ chi tiết trong section.
+     - Chiến lược B: Khi người dùng mở popover/drawer có nút `Lưu` / `Đã lưu`, đọc các thẻ chứa `Giảm ...` kèm `Đơn tối thiểu` / `Giảm tối đa`.
+     - Parse qua `parseShopVoucherText` (loại trừ hoàn xu, freeship, thông báo giao trễ `Tặng Voucher ... nếu đơn giao sau`), cache trong bộ nhớ theo `location.pathname` và khử trùng qua `deduplicateShopVouchers` (ưu tiên bản chi tiết hơn bản ước lượng).
 2. **Lớp 2 — Ghép text từ node bị tách & kiểm tra kiểu giá**:
    - Đọc text đã chuẩn hóa từ container giá (hỗ trợ cả `<span>₫</span><span>1.649.000</span>` và khoảng giá có `-`).
    - Bỏ qua các element nằm trong `<del>`, `<s>`, `<strike>`, có `computedStyle.textDecorationLine` chứa `line-through`.
